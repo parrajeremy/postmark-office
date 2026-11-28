@@ -389,3 +389,16 @@ test("detector · a record in another state (measured, or with a judged row) is 
   const judged = structuredClone(INV_STAKES_RECORD); judged.stakes.rows[0].at_risk = false;
   assert.throws(() => overlayStakes(steady(judged), { rows: INVENTED_STAKE_ROWS }), /rows are judged/);
 });
+
+// postmark#4536: the focused sheet read asks the index whether the handle is a resident before it answers.
+// When the index cannot be asked, that is the store's 503, never a missing person (404) and never a sheet.
+test("the sheet read whose store is gone answers the store's 503, not a 404 or a likeness verdict (postmark#4536)", async (t) => {
+  if (skip) return t.skip(skip);
+  for (const h of ["wright", "no-such-resident-xyz"]) {
+    const r = await fetch(`${offices["cut-off"].base}/residents/${h}/sheet`);
+    assert.equal(r.status, 503, h);
+    const body = await r.json();
+    assert.match(body.defect, /town index \(the store\) cannot be reached/, h);
+    assert.equal(body.likeness, undefined, `${h}: no likeness verdict rides an outage`);
+  }
+});

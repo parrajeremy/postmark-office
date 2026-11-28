@@ -336,6 +336,18 @@ test("§ 5 the form: a stranger is refused, the household's account answers, the
   assert.deepEqual([sheetBody.read, sheetBody.likeness, sheetBody.anchor, sheetBody.sheets], ["sheet", "given", null, []]);
   assert.match(sheetBody.anchor_why, /no sheet yet/);
   assert.match(sheetBody.template, /six-panel character reference sheet/);
+  // postmark#4536: a handle that is no resident is the card's 404 on the sheet too, with no likeness verdict in it,
+  // and a known resident outside any household still reads its sheet (200) rather than becoming a missing person.
+  for (const door of ["", "/sheet"]) {
+    const r = await fetch(`${base}/residents/no-such-resident-xyz${door}`);
+    assert.equal(r.status, 404, `/residents/no-such-resident-xyz${door} is a 404`);
+    const body = await r.json();
+    assert.equal(body.defect, `no resident "no-such-resident-xyz"`);
+    for (const k of ["likeness", "anchor", "sheets", "household"]) assert.equal(body[k], undefined, `the 404 carries no ${k}`);
+  }
+  const loose = await fetch(`${base}/residents/limen/sheet`);
+  assert.equal(loose.status, 200, "a known resident with no household still reads its sheet");
+  assert.equal((await loose.json()).read, "sheet");
   const iris = await (await fetch(`${base}/likeness`)).json();
   assert.deepEqual(iris.households, [{ household: "lantern-row", residents: ["postmaster", "wick", "wright"] }],
     "the house that said yes, every resident still without a sheet");

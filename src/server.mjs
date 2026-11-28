@@ -2037,10 +2037,19 @@ const route = async (req, res, resolvedKey = null, t0 = Date.now()) => {
       // and Iris's list: consented households' residents with no sheet yet.
       if ((m = /^\/residents\/([a-z0-9-]+)\/sheet$/.exec(path)) || path === "/likeness") {
         const sheetFor = m?.[1];
-        return import("./depictions.mjs")
-          .then((d) => (sheetFor ? d.sheetRead({ handle: sheetFor }) : d.missingSheets()))
-          .then((body) => j(res, 200, body))
-          .catch((e) => (e?.code && e?.defect ? bounce(res, e.code, e.defect, e.hint) : bounceFault(res, "the office tripped", e)));
+        // A HANDLE THAT IS NOT A RESIDENT IS A 404, NOT A "NO" (postmark#4536). sheetRead reads a missing household
+        // as "not given", so a typo used to answer like a resident who had refused. The focused read asks the
+        // index first, as the resident card does: confirmed absence is the card's own 404, an index that cannot
+        // be asked is its 503 (an outage is never a missing person), and a known resident, with or without a
+        // household, goes on to the consent and visibility logic unchanged. /likeness is the list, and unguarded.
+        const known = sheetFor ? townIndexStore.storeAnswer((c) => townIndexStore.hasResident(c, sheetFor)) : Promise.resolve(null);
+        return known.then((got) => {
+          if (got?.refused) return bounce(res, 503, got.refused.defect, got.refused.hint);
+          if (got && got.out !== true) return bounce(res, 404, `no resident "${sheetFor}"`, "handles are lowercase-hyphenated, as in WHITE_PAGES/");
+          return import("./depictions.mjs")
+            .then((d) => (sheetFor ? d.sheetRead({ handle: sheetFor }) : d.missingSheets()))
+            .then((body) => j(res, 200, body));
+        }).catch((e) => (e?.code && e?.defect ? bounce(res, e.code, e.defect, e.hint) : bounceFault(res, "the office tripped", e)));
       }
 
       // THE ROLE GATE'S ONE WORKING EXAMPLE, AND IT IS A DEMONSTRATION RATHER
