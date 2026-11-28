@@ -50,6 +50,7 @@ import { discoveryAsk, readCursor, textBoundOf, discoveryPage, discoveryTablesIn
   NOT_INSTALLED, NOT_BUILT, noResident, resetNote } from "./town-discovery.mjs"; // POS-497: discovery's bounds, cursor and words
 
 import { freshnessFor, composeHome, composeFoundedHome } from "./paper-fresh.mjs"; // the freshness ladder, as home below uses it
+import { dayKeyOf } from "./date-filter.mjs"; // a midnight `since` against the day-only letter date (postmark#4759)
 
 /**
  * A SAY'S PARENT REFERENCE (POS-1035; the close block's POS-1024 row): the act number a say answers (`payload.reply_to`), selected
@@ -1220,7 +1221,7 @@ export async function letterList(q, opts = {}) {
     const h = p(handles);
     where.push(`(from_h = ANY(${h}::text[]) OR to_h = ANY(${h}::text[]))`);
   }
-  if (opts.since) where.push(`date COLLATE "C" >= ${p(opts.since)}`);
+  if (opts.since) where.push(`date COLLATE "C" >= ${p(dayKeyOf(opts.since))}`);
   if (opts.until) where.push(`date COLLATE "C" <= ${p(opts.until)}`);
   if (opts.excludeOffice) {
     const off = await officeHandles(q);

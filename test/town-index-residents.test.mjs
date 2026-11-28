@@ -389,3 +389,26 @@ test("detector · a record in another state (measured, or with a judged row) is 
   const judged = structuredClone(INV_STAKES_RECORD); judged.stakes.rows[0].at_risk = false;
   assert.throws(() => overlayStakes(steady(judged), { rows: INVENTED_STAKE_ROWS }), /rows are judged/);
 });
+
+// postmark#4759: the roster's `since` against `joined` (a bare day) dropped the starting day when the
+// bound carried a time. Every spelling of that midnight answers the same residents, total and pages.
+test("residents: a midnight since in any spelling keeps its starting day, counted and paged the same (postmark#4759)", async (t) => {
+  if (skip) return t.skip(skip);
+  const roll = async (q) => {
+    const b = await (await fetch(`${offices.switched.base}/residents?${q}`)).json();
+    return { total: b.total, handles: (b.residents ?? []).map((r) => r.handle) };
+  };
+  const bare = await roll("since=2026-07-01");
+  // (an earlier test in this file ingests a later `newcomer`, so the roll is asked for who it holds, not its exact size)
+  assert.ok(bare.handles.includes("wright"), "wright joined on the 1st and stands on the bare day");
+  assert.ok(bare.handles.includes("illuminator") && !bare.handles.includes("limen"), "the 2nd stands; June does not");
+  assert.ok(bare.total >= 2);
+  for (const spelling of ["2026-07-01T00:00:00Z", "2026-07-01T00:00", encodeURIComponent("2026-06-30T19:00:00-05:00")])
+    assert.deepEqual(await roll(`since=${spelling}`), bare, `since=${decodeURIComponent(spelling)} answers as the bare day`);
+  const walked = [];
+  for (let off = 0; off < bare.total; off++) walked.push(...(await roll(`since=2026-07-01T00:00:00Z&limit=1&offset=${off}`)).handles);
+  assert.deepEqual(walked, bare.handles, "limit=1 pages walk the same residents");
+  const late = (await roll("since=2026-07-01T00:00:01Z")).handles;
+  assert.ok(!late.includes("wright") && late.includes("illuminator"), "a non-midnight since still compares as a moment");
+  assert.equal((await fetch(`${offices.switched.base}/residents?since=yesterday`)).status, 422, "a malformed since is still refused");
+});

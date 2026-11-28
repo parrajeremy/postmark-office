@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { dateFilterDefect, isIsoDateFilter } from "../src/date-filter.mjs";
+import { dateFilterDefect, dayKeyOf, isIsoDateFilter } from "../src/date-filter.mjs";
 import { callTool } from "../src/mcp.mjs";
 
 const ctx = { key: null, asOf: null, canWrite: false, clone: null, pen: null, odb: null };
@@ -80,4 +80,18 @@ test("each list verb refuses its own bad filter: until on list_commits, since on
     assert.equal(r.code, 422, name);
     assert.equal(r.field, field, name);
   }
+});
+
+// postmark#4759: a day-only column (a letter's date, a resident's joined) compared against a midnight
+// moment. The longer `2026-11-14T00:00:00.000Z` sorts after the stored `2026-11-14`, so the whole starting
+// day dropped. Every spelling of that midnight now reads as the day; anything else is handed back as it was.
+test("dayKeyOf: every spelling of a UTC midnight is that day; a bare date and a non-midnight moment pass unchanged", () => {
+  for (const sent of ["2026-11-14", "2026-11-14T00:00:00Z", "2026-11-14T00:00", "2026-11-13T19:00:00-05:00", "2026-11-14T02:00:00+02:00"]) {
+    const opts = { since: sent };
+    assert.equal(dateFilterDefect(opts), null, sent);
+    assert.equal(dayKeyOf(opts.since), "2026-11-14", sent);
+  }
+  assert.equal(dayKeyOf("2026-11-14T00:00:01.000Z"), "2026-11-14T00:00:01.000Z", "a moment past midnight is not the whole day");
+  assert.equal(dayKeyOf("2026-11-14T12:00:00.000Z"), "2026-11-14T12:00:00.000Z");
+  assert.equal(dayKeyOf(undefined), "");
 });

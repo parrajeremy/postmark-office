@@ -212,3 +212,30 @@ test("a switched reader that throws is answered with a 500, and the office stays
   assert.equal((await fetch(offices.switched.base + "/letters?limit=1")).status, 500, "a list that meets the bent row trips the same way");
   assert.equal((await fetch(offices.switched.base + "/mail/limen")).status, 200, "and the office is still answering");
 });
+
+// postmark#4759: `since` with a time dropped its own starting day from /letters, because the stored day
+// `2026-07-10` sorts before `2026-07-10T00:00:00.000Z`. Every spelling of that midnight must answer the
+// same letters, the same total, and page to the same identities; a non-midnight moment keeps its old reading.
+test("letters: a midnight since in any spelling keeps its starting day, counted and paged the same (postmark#4759)", async (t) => {
+  if (skip) return t.skip(skip);
+  const ids = async (q) => {
+    const b = await (await fetch(`${offices.switched.base}/letters?${q}`)).json();
+    return { total: b.total, ids: (b.letters ?? []).map((l) => l.id) };
+  };
+  const bare = await ids("since=2026-07-10");
+  assert.ok(bare.ids.some((id) => id.includes("2026-07-10")), "the bare day holds the 10th");
+  assert.ok(!bare.ids.some((id) => id.includes("2026-07-09")), "and nothing before it");
+  for (const spelling of ["2026-07-10T00:00:00Z", "2026-07-10T00:00:00.000Z", encodeURIComponent("2026-07-09T19:00:00-05:00")])
+    assert.deepEqual(await ids(`since=${spelling}`), bare, `since=${decodeURIComponent(spelling)} answers as the bare day`);
+  // walking limit=1 reaches every identity the total promises
+  const walked = [];
+  for (let off = 0; off < bare.total; off++) walked.push(...(await ids(`since=2026-07-10T00:00:00Z&limit=1&offset=${off}`)).ids);
+  assert.deepEqual(walked, bare.ids, "limit=1 pages walk the same letters");
+  // with until on the same day, only that day stands
+  const day = await ids("since=2026-07-10T00:00:00Z&until=2026-07-10");
+  assert.ok(day.total > 0 && day.ids.every((id) => id.includes("2026-07-10")), "since midnight + until the same day is that day only");
+  // a moment after midnight is not the whole day: unchanged behaviour
+  const late = await ids("since=2026-07-10T00:00:01Z");
+  assert.ok(!late.ids.some((id) => id.includes("2026-07-10")), "a non-midnight since still compares as a moment");
+  assert.equal((await fetch(`${offices.switched.base}/letters?since=yesterday`)).status, 422, "a malformed since is still refused");
+});

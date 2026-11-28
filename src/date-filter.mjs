@@ -59,3 +59,16 @@ export function dateFilterDefect(opts, names = ["since", "until"], door = "http"
   }
   return null;
 }
+
+/**
+ * The comparison key for a `since` / `until` bound read against a DAY-ONLY column (a letter's `date`, a
+ * resident's `joined`). After dateFilterDefect a timestamp is a UTC moment, and the longer string
+ * `2026-11-14T00:00:00.000Z` sorts AFTER the stored day `2026-11-14`, so a midnight `since` dropped the
+ * whole starting day (postmark#4759). An exact UTC midnight is that day, so it becomes the bare day; any
+ * other value (a bare date, a non-midnight moment) is handed back unchanged, so instant-level reads such
+ * as the repo log keep their behaviour. Call it after dateFilterDefect, so an offset is already converted.
+ */
+export function dayKeyOf(v) {
+  const s = String(v ?? "");
+  return /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(s) ? s.slice(0, 10) : s;
+}

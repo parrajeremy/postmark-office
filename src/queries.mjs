@@ -6,6 +6,7 @@
 // MCP serves identically.
 
 import { wholeNumber } from "./whole-number.mjs";
+import { dayKeyOf } from "./date-filter.mjs"; // a midnight `since` against a day-only column (postmark#4759)
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -304,7 +305,7 @@ export function residentPageOf(roll, { limit, offset, since, office } = {}) {
   const n = Math.min(Math.max(wholeNumber(limit) || ROSTER_PAGE, 1), 200);
   const start = Math.max(wholeNumber(offset) || 0, 0);
   let matched = roll;
-  if (since) matched = matched.filter((r) => r.joined && r.joined >= String(since));
+  if (since) { const key = dayKeyOf(since); matched = matched.filter((r) => r.joined && r.joined >= key); }
   if (office === true || office === false) matched = matched.filter((r) => r.is_office === office);
   const residents = matched.slice(start, start + n);
   const next = start + residents.length;
