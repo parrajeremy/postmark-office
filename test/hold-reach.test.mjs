@@ -337,6 +337,19 @@ test("WLD-79 — world_hold's own description says the same words as the refusal
   assert.doesNotMatch(d, /a take is a threshold act/, "the old words contradict the law");
 });
 
+// postmark#5000: the drop card's accept: true advertised a stamp-backed set-down to anyone, while a thing made in
+// hand is refused to everyone but its maker's house (named-making § setDownNotByMaker). The card names the exception.
+test("postmark#5000 — world_hold's accept names the made-in-hand exception the refusal enforces", async () => {
+  const accept = HOLD_TOOLS.find((t) => t.name === "world_hold")?.inputSchema?.properties?.accept?.description ?? "";
+  assert.ok(accept.length > 0, "the accept field is found (control that the description was read)");
+  assert.match(accept, /stakes ✦1 from you/, "the general terms are still there");
+  assert.match(accept, /made in hand[^.]*only its maker's house sets it down/i, "and the made-in-hand exception beside them");
+  const { setDownNotByMaker } = await import("../src/named-making.mjs");
+  const r = setDownNotByMaker("ari/a-cake", "ari");
+  assert.match(r.defect, /set down only by its maker's house/, "the refusal the card now agrees with");
+  assert.match(accept, /Give it back to its maker's house to set down, or keep, give or eat it/, "the card offers the refusal's own ways out");
+});
+
 test("WALK #12 item 1, the other side — a take from INSIDE the extent stands, and says which leg admitted it", async () => {
   const top = thingAt("wright/a-trued-spinning-top-for-little-m", -1850, -2650);
   const out = await refuseOutOfReach({
