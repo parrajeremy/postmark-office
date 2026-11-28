@@ -423,8 +423,12 @@ export function unansweredOf(letters = [], { mine, house = mine, noted = null } 
   return n;
 }
 
-/** The mail block's key (eval rounds 1 and 2): what each count is, and the read that lists the letters; about 100 characters. */
-export const MAIL_KEY = 'to_answer: last 14 days, no reply · boat: next crossing · list: read "mail", view "awaiting" (what you owe)';
+/**
+ * The mail block's key (eval rounds 1 and 2): what each count is, and the read that lists the letters; about 100 characters.
+ * postmark#4800: the counts are the WHOLE HOUSE's, summed over its residents, and the key says so first. Read beside a
+ * selected resident (`you: <handle>`), a bare "to_answer: 14" looked like that resident's own count.
+ */
+export const MAIL_KEY = 'to_answer: whole house, last 14 days, no reply · boat: next crossing · list: read "mail", view "awaiting" (what you owe)';
 
 /**
  * D7, eval round 2: one count to act on, `to_answer` (the ledger's: no
