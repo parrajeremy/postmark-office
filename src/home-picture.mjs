@@ -33,6 +33,10 @@ import { penTransaction } from "./write.mjs";
 import { mediaUrlOk } from "./media.mjs";
 import { setHomeImage } from "./registry-store.mjs";
 import { drainRegistry } from "../tools/registry-drain.mjs";
+import { errorSaid } from "./fault-words.mjs"; // a thrown drain's words, for the LOG only
+
+/** The reply's reason when the drain threw after the picture was kept (postmark#4651). Exported for the test. */
+export const PRINT_THREW = "the picture is kept on the household's record, but printing the town's file failed this time; the file follows at the next drain, and nothing needs sending again";
 
 // The doors' bounce, as edit.mjs and media.mjs spell it: a thrown Error
 // carrying code, defect and hint, which every skin turns into its refusal.
@@ -63,7 +67,17 @@ export async function setHomePicture({ handle, url } = {}, key = null,
     throw bounce(404, `no household holds "${h}"`,
       "a house's picture is kept on its household's record, and this resident stands in none yet — move in first (postmark.town/join)");
 
-  const drained = await penTransaction(clone, () => drain({ clone, env, note: `${h}: house picture kept on ${written.slug}'s record (POS-219)` }));
+  // A THROWN PRINT ANSWERS AS A REFUSED ONE (postmark#4651, Wright's owner ruling 2026-11-13). The store write above
+  // has already landed, so the picture IS kept; the town's file is a rendering of the store, and any later drain
+  // renders it. A drain that threw used to reject this whole call, telling the caller "error" for a picture that was
+  // in fact kept. Now the throw is logged and the reply is the refused shape, saying the file follows at the next drain.
+  let drained;
+  try {
+    drained = await penTransaction(clone, () => drain({ clone, env, note: `${h}: house picture kept on ${written.slug}'s record (POS-219)` }));
+  } catch (e) {
+    console.error(`[home-picture] ${h}: picture kept on ${written.slug}'s record, but the town's file was NOT re-rendered — ${errorSaid(e)}`);
+    drained = { refused: PRINT_THREW };
+  }
   return {
     handle: h,
     household: written.slug,

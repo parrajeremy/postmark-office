@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { rowsFromRegistry, renderRegistry, registryFromRows, homePictureIn } from "../src/registry-rows.mjs";
 import { setHomeImage, upsertHousehold, loadRegistry } from "../src/registry-store.mjs";
-import { setHomePicture } from "../src/home-picture.mjs";
+import { setHomePicture, PRINT_THREW } from "../src/home-picture.mjs";
 import { updateHomeAct } from "../src/edit.mjs";
 import { readHomePicture, composeHome } from "../src/paper-fresh.mjs";
 import { REGISTRY_PATH, PINS_PATH } from "../src/residency.mjs";
@@ -123,6 +123,31 @@ test("Marigold House: a picture kept for mari lands on starforge's row as mari's
     assert.equal(homePictureIn(file, "rei"), null);
     assert.equal(commits.length, 1);
     assert.match(commits[0], /mari: house picture kept on starforge's record \(POS-219\)/);
+  });
+});
+
+// postmark#4651: the store write lands before the drain, so a drain that THROWS (not one that is refused) used to reject
+// the whole call: the caller heard an error for a picture that was kept. Wright's ruling: a thrown print answers as a
+// refused one does, the picture kept, registry.rendered false with the reason, the file following at the next drain.
+test("postmark#4651 · a drain that throws after the store write answers as a refused one: the picture kept, rendered false", async () => {
+  const clone = cloneWithRegistry();
+  await withStore(async (pool) => {
+    const before = readFileSync(join(clone, REGISTRY_PATH), "utf8");
+    const throwing = async () => { throw new Error("git push: the remote hung up"); };
+    const r = await setHomePicture({ handle: "mari", url: MARIGOLD }, key("mari"), { clone, drain: throwing });
+    assert.equal(r.household, "starforge");
+    assert.equal(r.picture, MARIGOLD);
+    assert.deepEqual(r.registry, { rendered: false, refused: PRINT_THREW }, "the refused shape, with the reason");
+    assert.match(r.registry.refused, /kept/);
+    assert.match(r.registry.refused, /next drain/);
+    assert.doesNotMatch(r.registry.refused, /remote hung up/, "the thrown error's words go to the log, not the reply");
+    assert.equal(r.commit, null);
+    assert.deepEqual(pool.state.households.find((h) => h.slug === "starforge").home_images, { mari: MARIGOLD }, "the store holds it");
+    assert.equal(readFileSync(join(clone, REGISTRY_PATH), "utf8"), before, "the town's file waits for the next drain");
+    // and the next drain renders it from the store
+    const commits = [];
+    await setHomePicture({ handle: "mari", url: MARIGOLD }, key("mari"), { clone, drain: recordingDrain(commits) });
+    assert.deepEqual(JSON.parse(readFileSync(join(clone, REGISTRY_PATH), "utf8")).households.starforge.home_images, { mari: MARIGOLD });
   });
 });
 
